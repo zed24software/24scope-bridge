@@ -2,6 +2,7 @@ import express, { type Request, type Response } from "express"
 import cors from "cors"
 import { DiscordRPC } from "./rpc";
 import { RPCCommand } from "./rpc/types/commands";
+import { RPCEvent } from "./rpc/types/events";
 import { client_id, auth_server, activity_enabled } from "./rpc-config.json";
 import channels from "./channels.json";
 import { initTray, updateDiscordStatus, updateVoiceStatus, updateChannel, updateActivity, updateCallsign } from "./systray";
@@ -30,14 +31,53 @@ const activityRpc = new DiscordRPC(
   true
 );
 
+const speakingSubscriptions = new Map<DiscordRPC, string>();
+const speakingUsers = new Set<string>();
+const SPEAKING_EVENTS = [RPCEvent.SPEAKING_START, RPCEvent.SPEAKING_STOP];
+
+async function syncSpeakingSubscription(rpc: DiscordRPC, channelId: string | null) {
+  const current = speakingSubscriptions.get(rpc) ?? null;
+  if (current === channelId) return;
+  speakingUsers.clear();
+  if (current) {
+    speakingSubscriptions.delete(rpc);
+    await Promise.all(SPEAKING_EVENTS.map((evt) => rpc.unsubscribe(evt, { channel_id: current }).catch(() => undefined)));
+  }
+  if (channelId) {
+    speakingSubscriptions.set(rpc, channelId);
+    await Promise.all(
+      SPEAKING_EVENTS.map((evt) =>
+        rpc.subscribe(evt, { channel_id: channelId }).catch((err: Error) =>
+          console.warn(`[Bridge] ${evt} subscribe failed:`, err.message)
+        )
+      )
+    );
+  }
+}
+
+function attachVoiceEvents(rpc: DiscordRPC, tag: string) {
+  rpc.onDispatch = (evt, data) => {
+    if (evt === RPCEvent.VOICE_CHANNEL_SELECT) {
+      fetchSelectedVoiceChannel(rpc, tag);
+    } else if (evt === RPCEvent.SPEAKING_START && data?.user_id) {
+      speakingUsers.add(String(data.user_id));
+    } else if (evt === RPCEvent.SPEAKING_STOP && data?.user_id) {
+      speakingUsers.delete(String(data.user_id));
+    }
+  };
+}
+
 function fetchSelectedVoiceChannel(rpc: DiscordRPC, tag: string) {
   rpc.sendRequest(RPCCommand.GET_SELECTED_VOICE_CHANNEL)
     .then((res) => {
       cachedSelectedChannel = res.data;
       updateChannel(res.data?.name ?? null);
+      return syncSpeakingSubscription(rpc, res.data?.id ?? null);
     })
     .catch((err: Error) => console.warn(`[${tag}] GET_SELECTED_VOICE_CHANNEL failed:`, err.message));
 }
+
+attachVoiceEvents(activityRpc, "ActivityRPC");
 
 activityRpc.onAuthenticated = () => {
   updateDiscordStatus(
@@ -71,6 +111,8 @@ function initVoiceRpc(creds: VoiceCredentials) {
     (code) => exchangeCodeLocally(creds.client_id, creds.client_secret, code, REDIRECT_URI),
     "voice"
   );
+
+  attachVoiceEvents(voiceRpc, "VoiceRPC");
 
   voiceRpc.onAuthenticated = () => {
     voiceRpcReady = true;
@@ -305,6 +347,8 @@ app.post("/rpc/select-voice-channel", async (req: Request, res: Response) => {
       ...(timeout !== undefined && { timeout }),
     });
     updateChannel(entry.position, entry.frequency);
+    if (data?.data?.id) cachedSelectedChannel = data.data;
+    fetchSelectedVoiceChannel(voiceRpc!, "VoiceRPC");
     res.json({ status: 200, data });
   } catch (err: any) {
     res.status(500).json({ status: 500, error: err.message });
@@ -317,6 +361,8 @@ app.post("/rpc/leave-voice-channel", async (_req: Request, res: Response) => {
     await voiceRpc!.sendRequest(RPCCommand.SELECT_VOICE_CHANNEL, { channel_id: null, force: true });
     updateChannel(null);
     cachedSelectedChannel = null;
+    speakingUsers.clear();
+    for (const rpc of [...speakingSubscriptions.keys()]) void syncSpeakingSubscription(rpc, null);
     res.json({ status: 200 });
   } catch (err: any) {
     res.status(500).json({ status: 500, error: err.message });
@@ -361,6 +407,13 @@ app.get("/channels", (_req: Request, res: Response) => {
 app.get("/rpc/selected-voice-channel", (_req: Request, res: Response) => {
   if (!activityRpc.hasToken && !rpcVoiceReady(res)) return;
   res.json({ status: 200, data: cachedSelectedChannel });
+});
+
+app.get("/rpc/speaking", (_req: Request, res: Response) => {
+  const ownId = String(voiceRpc?.currentUser?.id ?? activityRpc.currentUser?.id ?? "");
+  const tx = ownId !== "" && speakingUsers.has(ownId);
+  const rx = [...speakingUsers].some((id) => id !== ownId);
+  res.json({ status: 200, data: { tx, rx } });
 });
 
 app.post("/activity/toggle", (req: Request, res: Response) => {

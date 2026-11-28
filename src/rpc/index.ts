@@ -17,6 +17,7 @@ export class DiscordRPC {
   voiceConnectionStatus: any = null;
 
   onAuthenticated?: () => void;
+  onDispatch?: (evt: string, data: any) => void;
 
   private pending = new Map<string, { resolve: (data: any) => void; reject: (err: Error) => void }>();
 
@@ -123,6 +124,15 @@ export class DiscordRPC {
     });
   }
 
+  unsubscribe(evt: RPCEvent, args?: any): Promise<any> {
+    return new Promise((resolve, reject) => {
+      const nonce = crypto.randomUUID();
+      const payload: RPCRequest = { cmd: RPCCommand.UNSUBSCRIBE, evt, args, nonce };
+      this.pending.set(nonce, { resolve, reject });
+      this.send(Opcodes.FRAME, payload);
+    });
+  }
+
   private async onReady(userData: any) {
     this.isReady = true;
     if (userData) this.currentUser = userData;
@@ -198,6 +208,9 @@ export class DiscordRPC {
     await this.subscribe(RPCEvent.VOICE_CONNECTION_STATUS).catch((err: Error) =>
       console.warn(`[RPC:${this.tokenKey}] VOICE_CONNECTION_STATUS subscribe failed: ${err.message}`)
     );
+    await this.subscribe(RPCEvent.VOICE_CHANNEL_SELECT).catch((err: Error) =>
+      console.warn(`[RPC:${this.tokenKey}] VOICE_CHANNEL_SELECT subscribe failed: ${err.message}`)
+    );
     await this.subscribe(RPCEvent.CURRENT_USER_UPDATE).catch((err: Error) =>
       console.warn(`[RPC:${this.tokenKey}] CURRENT_USER_UPDATE subscribe failed: ${err.message}`)
     );
@@ -240,6 +253,7 @@ export class DiscordRPC {
       } else if (data.evt === RPCEvent.CURRENT_USER_UPDATE) {
         this.currentUser = data.data;
       }
+      if (data.evt) this.onDispatch?.(data.evt, data.data);
       return;
     }
 
