@@ -258,6 +258,7 @@ app.get("/", (_req: Request, res: Response) => {
     status: 200,
     message: "API online",
     v: SERVER_VERSION,
+    version: getCurrentVersion(),
     timeOnlineSeconds: Math.floor((Date.now() - timeStarted) / 1000),
   });
 });
