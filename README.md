@@ -14,6 +14,8 @@
 
 That's it. The app runs in the background. You should look for its icon in your system tray.
 
+Installing over an older version is fine: the installer closes the running bridge first and keeps your Discord sign-in and voice settings.
+
 ### macOS
 #### IMPORTANT: Safari isn't supported. Please use a modern browser like Firefox or Chrome.
 1. Download the latest `24Scope Bridge_v*_macos-arm64.zip` (Apple Silicon) or `..._macos-x64.zip` (Intel) from the [Releases](../../releases) tab
@@ -24,11 +26,13 @@ That's it. The app runs in the background. You should look for its icon in your 
 There is no installer for macOS as the app is a single executable you run directly. You may drag this into your applications folder for quick access.
 
 ### Linux
-#### IMPORTANT: Flatpak Discord isn't supported due to the sandboxed environment in which flatpak apps run
+#### IMPORTANT: Flatpak and Snap Discord aren't supported due to the sandboxed environment in which they run. Use the `.deb`, `.rpm`, AUR or tarball version of Discord.
 1. Download the latest `24Scope Bridge_v*_linux-x64.zip` (Intel/AMD) or `-arm64.zip` (ARM Processors) from the [Releases](../../releases) tab
-2. Unzip it and move the executable `24scope-bridge-linux-x64` (or `-arm64`) somewhere convenient, e.g. `/Applications`
+2. Unzip it and move the executable `24scope-bridge-linux-x64` (or `-arm64`) somewhere convenient, e.g. `~/.local/bin`
 3. Make sure the binary is executable (`chmod +x <file>`)
-4. Look for its icon in the menu bar after launching
+4. Look for its icon in the system tray after launching
+
+No extra packages are needed. The tray icon works out of the box on KDE Plasma and most other desktops. On GNOME, install the [AppIndicator and KStatusNotifierItem Support](https://extensions.gnome.org/extension/615/appindicator-support/) extension to see it.
 
 ---
 
@@ -36,7 +40,7 @@ There is no installer for macOS as the app is a single executable you run direct
 
 ### Discord Status (Flight Activity)
 
-This works automatically. Once the bridge is running and Discord is open, your flight info will appear in your Discord status.
+This works automatically. Once the bridge is running and Discord is open, your flight info will appear in your Discord status. If you start the bridge before Discord, or restart Discord, the bridge reconnects on its own within a few seconds.
 
 ### Voice Channel Switching
 
@@ -57,7 +61,7 @@ Open 24Scope and enter the Client ID and Client Secret in the bridge settings. T
 
 **Step 3 — Authorize**
 
-A Discord prompt will pop up asking you to allow voice permissions. Click **Authorize**. Voice channel switching is now active.
+A Discord prompt will pop up asking you to allow voice permissions. Click **Authorize**. Voice channel switching is now active, and the tray shows **Voice: Connected**.
 
 ---
 
@@ -74,10 +78,27 @@ If you accept, Windows will recognize Zed's Software as a verified publisher, so
 **The app isn't showing my flight status on Discord**
 - Make sure Discord is open and running
 - Make sure 24Scope Bridge is running (check your system tray)
+- Check that **Activity** is turned on in the tray menu
 
 **Voice channel switching isn't working**
 - Double-check that you completed the Discord app setup above
 - Make sure you're connected to the ATC24 Discord server
+- If the tray shows **Voice: Sign-in failed**, the Discord prompt was declined or the credentials are wrong. Enter the Client ID and Client Secret in 24Scope again to retry
+
+**I want to sign in to Discord again**
+- Click **Re-authenticate Discord** in the tray menu
+
+---
+
+## Building from Source
+
+You need [Rust](https://rustup.rs) (stable). On Linux you also need a C compiler (`build-essential` on Debian/Ubuntu).
+
+```
+cargo build --release
+```
+
+The executable is written to `target/release/24scope-bridge` (`24scope-bridge.exe` on Windows). Run the tests with `cargo test`.
 
 ---
 

@@ -2,6 +2,95 @@
 
 All notable changes to the 24Scope Bridge project will be documented in this file.
 
+## [1.1.0] - Rust rewrite
+
+### Changed
+- **Rewritten in Rust**: The bridge is now a single native executable per platform built with tokio, axum and reqwest. No JavaScript runtime is bundled anymore greatly reducing the final binary size
+- **Same REST API**: Port `57330`, all endpoints, JSON response shapes and CORS origins are unchanged, so 24Scope needs no changes
+- **Same data files**: App data directory, `token-<key>.json` and `voice-creds.json` keep their location and format, so existing sign-ins and voice credentials carry over
+- **System tray**: Windows and macOS use a native tray (`tray-icon`). Linux uses StatusNotifierItem over D-Bus (`ksni`), so no GTK or bundled tray helper binary is needed
+- **Update notifications**: When an update is found, the tray item changes to "Download update (vX)" and opens the releases page. The notification itself is no longer clickable
+- `/rpc/voice-connection-status` falls back to the activity client's status while the voice client is not connected, instead of returning `503`
+- **Release workflow**: Builds with Cargo and takes the app version from the release tag. Linux builds run natively for x64 and arm64 on Ubuntu 22.04 for wider glibc compatibility, and Linux zips contain the executable at the top level
+- **Installer**: No longer ships `tray_windows_release.exe`, removes it on upgrade, and closes a running bridge before copying files
+
+### Added
+- **Automatic reconnect**: Activity and voice clients reconnect to Discord every 5 seconds after Discord restarts or when the bridge starts before Discord
+- **Request timeouts**: Discord RPC requests time out after 10 seconds (120 seconds for the authorization prompt). Pending requests fail immediately when Discord disconnects instead of hanging
+- **Voice sign-in status**: Tray shows "Voice: Sign-in failed" when authorizing the voice app fails, and the bridge stops retrying until new credentials are saved
+
+### Removed
+- Local OAuth callback server on `127.0.0.1:57331`. The authorization code arrives over RPC, so the server was never part of the flow. The redirect URI is still sent during the token exchange
+- Bun, Express, axios, node-ipc, node-notifier and systray2 dependencies
+
+---
+
+## [1.0.11] - 2026-11-28
+
+### Added
+- **Speaking state**: New `GET /rpc/speaking` endpoint returns whether you (`tx`) or anyone else (`rx`) is speaking in the selected voice channel
+- `GET /` now includes the bridge `version`
+
+### Fixed
+- Selected voice channel is now tracked through `VOICE_CHANNEL_SELECT` events, so `/rpc/selected-voice-channel` and the tray stay correct when you switch channels in Discord
+- Discord app setup warning is now also shown when Discord refuses the RPC scopes with `invalid_scope`
+
+---
+
+## [1.0.10] - 2026-11-28
+
+### Changed
+- **Renamed to 24Scope Bridge**: App display name, repository, build artifacts (`24scope-bridge*`), installer and README now use the new name
+- App data directory moved from `pilot-client-bridge` to `24scope-bridge`, with automatic migration of the old directory
+- Installer removes a legacy 24Client Bridge installation, its shortcuts and its autostart entry
+- More detailed console warning when the Discord application for voice switching is not set up
+
+### Fixed
+- Installer source executable path now points to `24scope-bridge.exe`
+
+---
+
+## [1.0.9] - 2026-11-26
+
+### Added
+- **Controller mode**: `POST /state` accepts a `controller` object (`station`, `kind`, `aircraftCount`, `startedAt`) and shows "Controlling <station>" with the aircraft count as Discord status
+- `DELETE /state` clears the flight and controller state and the Discord activity
+
+### Fixed
+- System tray failing to start is now handled gracefully instead of affecting the bridge
+
+---
+
+## [1.0.8] - 2026-10-24
+
+### Added
+- **Activity sign-in**: The activity client now authorizes with the `rpc`, `rpc.voice.read` and `identify` scopes and exchanges the code through the 24Scope auth server (`auth_server` in `rpc-config.json`), so the selected voice channel is available without a personal Discord app
+- **Reworked tray menu**: Discord status now distinguishes disconnected, connected without sign-in and signed in as user. Adds a voice status line and actions to re-authenticate Discord, open the data folder and check for updates
+- `https://24client.zedruc.net` added to the allowed CORS origins
+
+### Changed
+- Windows executable now carries icon, title, description and copyright metadata
+
+### Fixed
+- Errors in the system tray no longer crash the main process
+
+---
+
+## [1.0.7] - 2026-10-15
+
+### Added
+- **Linux support**: x64 and arm64 builds, with the tray helper binary embedded for Linux
+
+### Changed
+- Migrated package management and builds from pnpm to Bun
+
+### Fixed
+- Corrected frequency to Discord channel mappings in `channels.json`
+- Publisher certificate handling in the installer
+- Ko-fi funding link format
+
+---
+
 ## [1.0.6] - 2026-07-20
 
 ### Added

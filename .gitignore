@@ -1,9 +1,2 @@
-/node_modules
+/target
 /dist
-pnpm-lock.yaml
-token.json
-src/assets/icon.psd
-src/traybin-embedded.ts
-*.bun-build
-*.pfx
-.bun-cache/bun-windows-x64-baseline-v1.4.2

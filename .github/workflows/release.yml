@@ -8,43 +8,57 @@ on:
 permissions:
   contents: write
 
+env:
+  CARGO_TERM_COLOR: always
+  RELEASE_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+
 jobs:
-  build:
+  build-windows:
     runs-on: blacksmith-2vcpu-windows-2025
 
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Install dependencies
-        run: bun install
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set version from tag
+        shell: bash
+        run: |
+          version="${RELEASE_TAG#v}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            perl -0pi -e "s/^version = \".*?\"/version = \"$version\"/m" Cargo.toml
+          else
+            version=$(perl -ne 'if (/^version = "(.*)"/) { print $1; exit }' Cargo.toml)
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Build executable
-        run: bun run build
+        run: cargo build --release
+
+      - name: Stage executable
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/24scope-bridge.exe dist/
 
       - name: Install NSIS
         run: choco install nsis -y
 
       - name: Build installer
         run: |
-          $version = "${{ github.event.release.tag_name || github.ref_name }}".TrimStart('v')
-          $viVersion = $version -replace '-.*$', ''
-          & "C:\Program Files (x86)\NSIS\makensis.exe" /DAPP_VERSION=$version /DAPP_VI_VERSION=$viVersion installer.nsi
-
-      - name: Resolve installer path
-        id: installer
-        run: |
-          $file = Get-Item "dist\24Scope Bridge_Setup_v*.exe" | Select-Object -First 1 -ExpandProperty FullName
-          echo "path=$file" >> $env:GITHUB_OUTPUT
+          $viVersion = $env:VERSION -replace '-.*$', ''
+          & "C:\Program Files (x86)\NSIS\makensis.exe" /DAPP_VERSION=$env:VERSION /DAPP_VI_VERSION=$viVersion installer.nsi
 
       - name: Upload to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
-          files: ${{ steps.installer.outputs.path }}
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: dist/24Scope Bridge_Setup_v*.exe
 
   build-macos:
     runs-on: blacksmith-6vcpu-macos-15
@@ -53,67 +67,95 @@ jobs:
       - name: Checkout the repository
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin, x86_64-apple-darwin
 
-      - name: Install dependencies
-        run: bun install
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+
+      - name: Set version from tag
+        run: |
+          version="${RELEASE_TAG#v}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            perl -0pi -e "s/^version = \".*?\"/version = \"$version\"/m" Cargo.toml
+          else
+            version=$(perl -ne 'if (/^version = "(.*)"/) { print $1; exit }' Cargo.toml)
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Build executables
-        env:
-
-          BUN_NO_CODESIGN_MACHO_BINARY: "1"
-        run: bun run build:mac
+        run: |
+          cargo build --release --target aarch64-apple-darwin
+          cargo build --release --target x86_64-apple-darwin
 
       - name: Package binaries
-        id: package
         run: |
-          version="${GITHUB_REF_NAME#v}"
+          mkdir -p dist
+          cp target/aarch64-apple-darwin/release/24scope-bridge dist/24scope-bridge-mac-arm64
+          cp target/x86_64-apple-darwin/release/24scope-bridge dist/24scope-bridge-mac-x64
           chmod +x dist/24scope-bridge-mac-arm64 dist/24scope-bridge-mac-x64
           codesign --force -s - dist/24scope-bridge-mac-arm64
           codesign --force -s - dist/24scope-bridge-mac-x64
-          ditto -c -k --sequesterRsrc dist/24scope-bridge-mac-arm64 "dist/24Scope Bridge_v${version}_macos-arm64.zip"
-          ditto -c -k --sequesterRsrc dist/24scope-bridge-mac-x64 "dist/24Scope Bridge_v${version}_macos-x64.zip"
+          ditto -c -k --sequesterRsrc dist/24scope-bridge-mac-arm64 "dist/24Scope Bridge_v${VERSION}_macos-arm64.zip"
+          ditto -c -k --sequesterRsrc dist/24scope-bridge-mac-x64 "dist/24Scope Bridge_v${VERSION}_macos-x64.zip"
 
       - name: Upload to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
+          tag_name: ${{ env.RELEASE_TAG }}
           files: |
             dist/24Scope Bridge_v*_macos-arm64.zip
             dist/24Scope Bridge_v*_macos-x64.zip
 
   build-linux:
-    runs-on: blacksmith-2vcpu-ubuntu-2404
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: blacksmith-2vcpu-ubuntu-2204
+          - arch: arm64
+            runner: blacksmith-2vcpu-ubuntu-2204-arm
+    runs-on: ${{ matrix.runner }}
 
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v4
 
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
+      - name: Set up Rust
+        uses: dtolnay/rust-toolchain@stable
 
-      - name: Install dependencies
-        run: bun install
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.arch }}
+
+      - name: Set version from tag
+        run: |
+          version="${RELEASE_TAG#v}"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+ ]]; then
+            perl -0pi -e "s/^version = \".*?\"/version = \"$version\"/m" Cargo.toml
+          else
+            version=$(perl -ne 'if (/^version = "(.*)"/) { print $1; exit }' Cargo.toml)
+          fi
+          echo "VERSION=$version" >> "$GITHUB_ENV"
 
       - name: Install zip
-        run: sudo apt install -y zip
+        run: sudo apt-get install -y zip
 
-      - name: Build executables
-        run: bun run build:linux
+      - name: Build executable
+        run: cargo build --release
 
-      - name: Package binaries
-        id: package
+      - name: Package binary
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          chmod +x dist/24scope-bridge-linux-arm64 dist/24scope-bridge-linux-x64
-          zip "dist/24Scope Bridge_v${version}_linux-x64.zip" dist/24scope-bridge-linux-x64
-          zip "dist/24Scope Bridge_v${version}_linux-arm64.zip" dist/24scope-bridge-linux-arm64
+          mkdir -p dist
+          cp target/release/24scope-bridge "dist/24scope-bridge-linux-${{ matrix.arch }}"
+          chmod +x "dist/24scope-bridge-linux-${{ matrix.arch }}"
+          zip -j "dist/24Scope Bridge_v${VERSION}_linux-${{ matrix.arch }}.zip" "dist/24scope-bridge-linux-${{ matrix.arch }}"
 
       - name: Upload to GitHub Releases
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ github.event.release.tag_name || github.ref_name }}
-          files: |
-            dist/24Scope Bridge_v*_linux-arm64.zip
-            dist/24Scope Bridge_v*_linux-x64.zip
+          tag_name: ${{ env.RELEASE_TAG }}
+          files: dist/24Scope Bridge_v*_linux-${{ matrix.arch }}.zip

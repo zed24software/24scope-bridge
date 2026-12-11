@@ -15,8 +15,8 @@
 !define APP_URL         "https://zedruc.net/24client"
 !define APP_EXE_SRC     "dist\24scope-bridge.exe"    ; Source path (for File command)
 !define APP_EXE         "24scope-bridge.exe"          ; Installed filename only
-!define APP_ICON        "src\assets\icon.ico"
-!define APP_CERT        "src\assets\zedsoftware.cer"
+!define APP_ICON        "assets\icon.ico"
+!define APP_CERT        "assets\zedsoftware.cer"
 !define CERT_THUMBPRINT "7B5A9861DE22E43A7343D8AC0C8D201215190FC4"
 !define INSTALL_DIR     "$PROGRAMFILES64\${APP_NAME}"
 !define REG_KEY         "Software\${APP_NAME}"
@@ -121,10 +121,13 @@ Section "${APP_NAME} Core" SecCore
     ${EndIf}
     DeleteRegValue HKCU "${AUTOSTART_KEY}" "24Client Bridge"
 
+    nsExec::ExecToLog 'taskkill /F /IM "${APP_EXE}"'
+    Sleep 500
+    Delete "$INSTDIR\tray_windows_release.exe"
+
     SetOutPath "$INSTDIR"
 
     File "${APP_EXE_SRC}"          ; Copies dist\24scope-bridge.exe → $INSTDIR\24scope-bridge.exe
-    File "node_modules\systray2\traybin\tray_windows_release.exe"
     File "${APP_CERT}"
     
     ${If} $R3 != ""
