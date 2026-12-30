@@ -55,8 +55,19 @@ async fn serve(state: AppState, commands: UnboundedReceiver<TrayCommand>) -> any
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", BRIDGE_PORT)).await?;
     println!("24Scope Bridge listening on 127.0.0.1:{BRIDGE_PORT}");
+    tokio::task::spawn_blocking(notify_running);
     axum::serve(listener, api::router(state)).await?;
     Ok(())
+}
+
+fn notify_running() {
+    if let Err(err) = notify_rust::Notification::new()
+        .summary("24Scope Bridge")
+        .body("24Scope Bridge is running in the system tray.")
+        .show()
+    {
+        eprintln!("[bridge] could not show notification: {err}");
+    }
 }
 
 async fn handle_tray_commands(state: AppState, mut commands: UnboundedReceiver<TrayCommand>) {
