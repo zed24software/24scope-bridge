@@ -1,7 +1,7 @@
 use anyhow::Result;
 use serde::Deserialize;
 
-use crate::state::AppState;
+use crate::{notify, state::AppState};
 
 pub const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const RELEASES_URL: &str = "https://github.com/zed24software/24scope-bridge/releases/latest";
@@ -49,13 +49,10 @@ async fn fetch_latest_tag() -> Result<String> {
 
 async fn notify(latest: String) {
     let shown = tokio::task::spawn_blocking(move || {
-        notify_rust::Notification::new()
-            .summary("Update Available")
-            .body(&format!(
-                "24Scope Bridge {latest} is available. Use the tray menu to download it."
-            ))
-            .show()
-            .map(|_| ())
+        notify::show(
+            "Update Available",
+            &format!("24Scope Bridge {latest} is available. Use the tray menu to download it."),
+        )
     })
     .await;
     match shown {

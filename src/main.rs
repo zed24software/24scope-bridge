@@ -1,3 +1,5 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod activity;
 mod api;
 mod auth;
@@ -5,6 +7,7 @@ mod channels;
 mod config;
 mod discord;
 mod ipc;
+mod notify;
 mod paths;
 mod rpc;
 mod state;
@@ -53,8 +56,18 @@ async fn serve(state: AppState, commands: UnboundedReceiver<TrayCommand>) -> any
 
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", BRIDGE_PORT)).await?;
     println!("24Scope Bridge listening on 127.0.0.1:{BRIDGE_PORT}");
+    tokio::task::spawn_blocking(notify_running);
     axum::serve(listener, api::router(state)).await?;
     Ok(())
+}
+
+fn notify_running() {
+    if let Err(err) = notify::show(
+        "24Scope Bridge",
+        "24Scope Bridge is running in the system tray.",
+    ) {
+        eprintln!("[bridge] could not show notification: {err}");
+    }
 }
 
 async fn handle_tray_commands(state: AppState, mut commands: UnboundedReceiver<TrayCommand>) {
