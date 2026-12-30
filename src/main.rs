@@ -7,6 +7,7 @@ mod channels;
 mod config;
 mod discord;
 mod ipc;
+mod notify;
 mod paths;
 mod rpc;
 mod state;
@@ -61,11 +62,10 @@ async fn serve(state: AppState, commands: UnboundedReceiver<TrayCommand>) -> any
 }
 
 fn notify_running() {
-    if let Err(err) = notify_rust::Notification::new()
-        .summary("24Scope Bridge")
-        .body("24Scope Bridge is running in the system tray.")
-        .show()
-    {
+    if let Err(err) = notify::show(
+        "24Scope Bridge",
+        "24Scope Bridge is running in the system tray.",
+    ) {
         eprintln!("[bridge] could not show notification: {err}");
     }
 }

@@ -245,6 +245,7 @@ Section "Uninstall"
 
     DeleteRegKey HKLM "${UNINSTALL_KEY}"
     DeleteRegKey HKLM "${REG_KEY}"
+    DeleteRegKey HKCU "Software\Classes\AppUserModelId\ZedSoftware.24ScopeBridge"
 
     Delete "$INSTDIR\${APP_EXE}"
     Delete "$INSTDIR\tray_windows_release.exe"

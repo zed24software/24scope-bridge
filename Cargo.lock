@@ -2371,6 +2371,7 @@ dependencies = [
  "tower-http 0.7.1",
  "tray-icon",
  "uuid",
+ "windows-registry",
  "winresource",
 ]
 
