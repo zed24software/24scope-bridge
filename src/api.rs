@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{process::exit, sync::Arc, time::Duration};
 
 use axum::{
     Json, Router,
@@ -15,6 +15,7 @@ use tower_http::cors::{AllowOrigin, Any, CorsLayer};
 use crate::{
     activity, channels,
     discord::{self, REDIRECT_URI},
+    notify,
     rpc::{Command, RpcClient},
     state::{
         AppState, ControllerKind, ControllerState, FlightPhase, FlightState, Role, VoiceStatus,
@@ -92,6 +93,7 @@ pub fn router(state: AppState) -> Router {
         .route("/channels", get(guild_channels))
         .route("/activity/toggle", post(toggle_activity))
         .route("/state", post(post_state).delete(delete_state))
+        .route("/exit", post(exit_app))
         .layer(cors)
         .with_state(state)
 }
@@ -267,7 +269,9 @@ async fn set_activity(
 ) -> ApiResult {
     let client = activity_ready(&state)?;
     let (Some(pid), Some(activity)) = (body.pid, body.activity) else {
-        return Err(ApiError::BadRequest("pid and activity required".to_string()));
+        return Err(ApiError::BadRequest(
+            "pid and activity required".to_string(),
+        ));
     };
     let res = client
         .request(
@@ -405,4 +409,18 @@ async fn post_state(State(state): State<AppState>, Json(input): Json<StateUpdate
     flight.destination = input.destination.or(flight.destination.take());
 
     ok()
+}
+
+async fn exit_app() -> Json<Value> {
+    tokio::spawn(async {
+        if let Err(err) = notify::show("24Scope Bridge", "24Scope Bridge is closing") {
+            eprintln!("[bridge] could not show notification: {err}");
+        }
+
+        tokio::time::sleep(Duration::from_millis(2000)).await;
+        exit(0);
+    });
+    ok_data(json!({
+        "message": "exiting",
+    }))
 }
