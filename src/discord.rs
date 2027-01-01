@@ -7,6 +7,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use crate::{
     auth::{self, TokenExchange, User},
     rpc::{self, Command, Response, RpcClient},
+    speakers,
     state::{AppState, Role, Session, VoiceStatus},
     voice_creds::{self, VoiceCredentials},
 };
@@ -211,7 +212,15 @@ async fn handle_event(state: &AppState, role: Role, event: Response) {
         "VOICE_CHANNEL_SELECT" => refresh_selected_channel(state, role).await,
         "SPEAKING_START" => {
             if let Some(id) = user_id(&event.data) {
-                state.bridge.write().unwrap().speaking.insert(id);
+                let unknown = {
+                    let mut bridge = state.bridge.write().unwrap();
+                    let unknown = speakers::roblox_name(&bridge.selected_channel, &id).is_none();
+                    bridge.speaking.insert(id);
+                    unknown
+                };
+                if unknown {
+                    refresh_selected_channel(state, role).await;
+                }
             }
         }
         "SPEAKING_STOP" => {

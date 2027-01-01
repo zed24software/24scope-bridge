@@ -17,6 +17,7 @@ use crate::{
     discord::{self, REDIRECT_URI},
     notify,
     rpc::{Command, RpcClient},
+    speakers,
     state::{
         AppState, ControllerKind, ControllerState, FlightPhase, FlightState, Role, VoiceStatus,
         now_ms,
@@ -309,7 +310,14 @@ async fn speaking(State(state): State<AppState>) -> Json<Value> {
     let bridge = state.bridge.read().unwrap();
     let tx = !own_id.is_empty() && bridge.speaking.contains(&own_id);
     let rx = bridge.speaking.iter().any(|id| *id != own_id);
-    ok_data(json!({ "tx": tx, "rx": rx }))
+    let mut speakers: Vec<String> = bridge
+        .speaking
+        .iter()
+        .filter(|id| **id != own_id)
+        .filter_map(|id| speakers::roblox_name(&bridge.selected_channel, id))
+        .collect();
+    speakers.sort();
+    ok_data(json!({ "tx": tx, "rx": rx, "speakers": speakers }))
 }
 
 #[derive(Deserialize)]

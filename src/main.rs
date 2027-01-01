@@ -10,6 +10,7 @@ mod ipc;
 mod notify;
 mod paths;
 mod rpc;
+mod speakers;
 mod state;
 mod tray;
 mod updates;

@@ -2,6 +2,13 @@
 
 All notable changes to the 24Scope Bridge project will be documented in this file.
 
+## [1.2.0]
+
+### Added
+- `/rpc/speaking` also returns `speakers`, the Roblox names of the other people transmitting in the current voice channel, read from their ATC24 server nickname
+
+---
+
 ## [1.1.0] - Rust rewrite
 
 ### Changed
